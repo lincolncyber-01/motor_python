@@ -3,7 +3,7 @@ name: Build DASMed.exe
 # Gera o executável do Windows na nuvem do GitHub (sem precisar do seu PC).
 # Rode manualmente em Actions -> "Build DASMed.exe" -> "Run workflow",
 # ou crie uma tag (ex.: v1) para também publicar o .exe em Releases.
-on:
+"on":
   workflow_dispatch:
   push:
     tags: ["v*"]
