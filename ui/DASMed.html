@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DASMed v12 — motor local</title>
+<meta name="claude:search" content="DASMed: ferramenta que lê um ZIP de notas fiscais (XML/TXT/PDF) no motor Python local, identifica o médico pela descrição, detecta notas com ISS retido, agrupa e calcula o DAS de cada um com alíquota e partilha (inclusive ISS) configuradas uma única vez ou lidas automaticamente da imagem do extrato do PGDAS-D. Mostra pendências de identificação e duplicadas.">
+<style>
+:root{
+  --bg0:#0a0b0d; --bg1:#121318; --glass:rgba(255,255,255,0.045); --glass-brd:rgba(255,255,255,0.09);
+  --text:#edeef1; --muted:#9397a1; --accent:#d8f34c; --accent-ink:#141600;
+  --danger:#ff6b6b; --good:#5ee3a0; --warn:#f5b942; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg0);color:var(--text)}
+body{
+  font-family:'Inter',-apple-system,Segoe UI,Arial,sans-serif;
+  margin:0; padding:18px; padding-top:calc(18px + env(safe-area-inset-top,0px));
+  padding-bottom:calc(28px + env(safe-area-inset-bottom,0px));
+  max-width:880px; margin-inline:auto;
+  background:
+    radial-gradient(900px 500px at 15% -10%, rgba(216,243,76,0.10), transparent 60%),
+    radial-gradient(700px 480px at 100% 0%, rgba(120,140,255,0.10), transparent 60%),
+    var(--bg0);
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg0);}
+.hero{text-align:center; padding:28px 10px 22px;}
+.hero h1{
+  font-family:'Space Grotesk',sans-serif; font-weight:600; letter-spacing:-0.02em;
+  font-size:clamp(1.5rem,5vw,2.2rem); margin:0 0 8px; line-height:1.15;
+}
+.hero .sub{color:var(--muted); font-size:.92rem; max-width:480px; margin:0 auto;}
+h2{font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:1rem; margin:0 0 10px; letter-spacing:-0.01em;}
+.card{
+  background:var(--glass); border:1px solid var(--glass-brd); border-radius:18px; padding:18px;
+  margin-bottom:16px; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+}
+.step{color:var(--accent); font-size:.72rem; font-weight:600; margin-bottom:6px;}
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:10px 0;}
+.field label{display:block; font-size:.72rem; color:var(--muted); margin-bottom:4px;}
+input,select,textarea{
+  width:100%; background:rgba(255,255,255,0.04); color:var(--text);
+  border:1px solid var(--glass-brd); border-radius:9px; padding:8px 10px; font-size:.88rem;
+}
+input.input-ok{border-color:rgba(94,227,160,0.65); background:rgba(94,227,160,0.06);}
+input.input-warn{border-color:rgba(255,107,107,0.7); background:rgba(255,107,107,0.06);}
+input::placeholder, textarea::placeholder{color:#6b6f78;}
+button{
+  border:none; border-radius:999px; padding:10px 18px; font-size:.86rem; font-weight:600; cursor:pointer;
+  background:var(--accent); color:var(--accent-ink);
+}
+button:disabled{opacity:0.55; cursor:not-allowed;}
+button.ghost{background:transparent; color:var(--text); border:1px solid var(--glass-brd);}
+button.small{padding:5px 11px; font-size:.78rem; border-radius:999px;}
+table{width:100%; border-collapse:collapse; font-size:.85rem; margin-bottom:6px;}
+th,td{padding:6px 6px; text-align:left; border-bottom:1px solid var(--glass-brd);}
+th{color:var(--muted); font-size:.72rem; font-weight:500;}
+.warn{color:var(--danger);}
+.ok{color:var(--good);}
+.totalbar{
+  background:linear-gradient(135deg, rgba(216,243,76,0.14), rgba(120,140,255,0.08));
+  border:1px solid var(--glass-brd); border-radius:18px; padding:16px 18px;
+  display:flex; gap:18px; flex-wrap:wrap; justify-content:space-between;
+}
+.totalbar b{font-family:'Space Grotesk',sans-serif; font-size:1.15rem;}
+.sub{color:var(--muted); font-size:.85rem;}
+.pending-row{font-size:.82rem; border-bottom:1px solid var(--glass-brd); padding:9px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.excerpt{color:var(--muted); font-size:.75rem; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.ocr-box{
+  border:1px dashed var(--glass-brd); border-radius:12px; padding:12px; margin-bottom:14px;
+  background:rgba(255,255,255,0.02);
+}
+.ocr-actions{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;}
+.ocr-preview{margin-top:10px; max-width:100%; border-radius:8px; border:1px solid var(--glass-brd); display:none;}
+.audit-table{margin-top:10px; font-size:.78rem;}
+.audit-ok{color:var(--good);}
+.audit-err{color:var(--danger);}
+.ocr-visual-review{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--glass-brd);}
+.ocr-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.ocr-review-panel{min-width:0;padding:10px;border:1px solid var(--glass-brd);border-radius:10px;background:rgba(0,0,0,.16);}
+.ocr-review-title{font-size:.8rem;font-weight:600;margin-bottom:7px;}
+.ocr-review-panel img,.ocr-review-panel canvas{display:block;width:100%;max-width:100%;max-height:420px;object-fit:contain;border-radius:7px;background:#090a0c;border:1px solid var(--glass-brd);}
+.ocr-review-panel canvas{height:auto;}
+.ocr-review-meta{font-size:.7rem;color:var(--muted);margin-top:6px;overflow-wrap:anywhere;}
+.ocr-line-panel{margin-top:10px;padding:10px 12px;border:1px solid rgba(216,243,76,.28);border-radius:10px;background:rgba(216,243,76,.045);}
+.ocr-line-heading{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center;font-size:.8rem;}
+.ocr-detected-line{margin:7px 0 0;padding:9px;background:rgba(0,0,0,.28);border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;color:var(--text);}
+@media(max-width:640px){.ocr-review-grid{grid-template-columns:1fr;}.ocr-review-panel img,.ocr-review-panel canvas{max-height:360px;}}
+</style></head>
+<body>
+<div class="hero">
+  <h1>🧮 DASMed <span style="font-size:.68em;color:var(--muted)">v12 · motor local</span></h1>
+  <div class="sub">Informe a partilha dos tributos (ou leia a imagem do PGDAS-D), envie o ZIP das notas e pronto — cada médico sai identificado e calculado.</div>
+</div>
+
+<div class="card">
+  <div class="step">1. Alíquotas (uma vez, vale para todos)</div>
+  <h2>Partilha dos tributos</h2>
+
+  <div class="ocr-box">
+    <div style="font-size:.85rem;font-weight:600;margin-bottom:4px">Reconhecimento inteligente de imagem (PGDAS-D)</div>
+    <div class="sub" style="font-size:.78rem">Envie o recorte da tabela de partilha (linhas <i>Partilha, Situação, Base de Cálculo, Alíquota, Valor</i>). A ferramenta exibe a imagem original enviada, destaca a linha <b>Alíquota</b> que identificou e mostra o texto bruto que o OCR leu. Também identifica cada coluna e valida com <b>Base × Alíquota ≈ Valor</b>. A tolerância vale somente para os rótulos: tributos, valores, confiança e cálculo continuam sujeitos à validação rigorosa. Se faltar qualquer tributo ou houver divergência, nenhuma alíquota será aplicada automaticamente.</div>
+    <div class="ocr-actions">
+      <input type="file" id="aliqImg" accept="image/*" style="max-width:290px" onchange="previewAliquotaImage()">
+      <button type="button" class="small" id="btnReadImg" onclick="processAliquotaImage()">Ler imagem e preencher</button>
+      <button type="button" class="small ghost" id="btnClearImg" onclick="clearAliquotaImage()">Limpar</button>
+    </div>
+    <div id="imgStatus" class="sub" style="margin-top:8px;font-size:.8rem"></div>
+    <div id="ocrVisualReview" class="ocr-visual-review">
+      <div class="ocr-review-grid">
+        <section class="ocr-review-panel">
+          <div class="ocr-review-title">Imagem original enviada</div>
+          <img id="ocrOriginalPreview" alt="Imagem original enviada para reconhecimento das alíquotas">
+          <div id="ocrOriginalMeta" class="ocr-review-meta"></div>
+        </section>
+        <section class="ocr-review-panel">
+          <div class="ocr-review-title">Imagem analisada — linha destacada</div>
+          <canvas id="ocrPreviewCanvas" class="ocr-preview"></canvas>
+          <div id="ocrOverlayPending" class="ocr-review-meta">A faixa da linha Alíquota será destacada após o OCR localizar a linha.</div>
+          <div class="ocr-review-meta">O contorno amarelo indica a linha selecionada; os contornos verdes indicam os tributos identificados no cabeçalho.</div>
+        </section>
+      </div>
+      <div class="ocr-line-panel">
+        <div class="ocr-line-heading">
+          <b id="ocrDetectedLineTitle">Linha Alíquota ainda não identificada</b>
+          <span id="ocrDetectedLineMeta" class="ocr-review-meta">Aguardando leitura.</span>
+        </div>
+        <pre id="ocrDetectedLineText" class="ocr-detected-line">Selecione uma imagem e clique em “Ler imagem e preencher”.</pre>
+        <div class="ocr-review-meta">Este é o texto bruto reconhecido pelo OCR, sem correção automática de palavras ou números. Compare-o com a imagem original acima.</div>
+      </div>
+    </div>
+    <div id="imgAudit"></div>
+    <details id="ocrDebugBox" style="margin-top:8px;display:none">
+      <summary style="cursor:pointer;font-size:.76rem;color:var(--muted)">Ver linhas brutas lidas pelo OCR (diagnóstico)</summary>
+      <pre id="ocrDebugText" style="margin:6px 0 0;padding:8px;background:rgba(0,0,0,0.35);border-radius:8px;font-size:.72rem;white-space:pre-wrap;color:var(--muted)"></pre>
+    </details>
+  </div>
+
+  <div class="grid" onchange="if(parsedNotes.length)renderResults()">
+    <div class="field"><label for="p_ef">Alíquota efetiva total %</label><input id="p_ef" type="number" min="0" max="100" step="any" readonly aria-readonly="true" title="Calculada automaticamente pela soma das seis alíquotas individuais."><small class="sub">Soma automática dos seis tributos.</small></div>
+    <div class="field"><label for="p_irpj">IRPJ %</label><input id="p_irpj" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+    <div class="field"><label for="p_csll">CSLL %</label><input id="p_csll" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+    <div class="field"><label for="p_cofins">COFINS %</label><input id="p_cofins" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+    <div class="field"><label for="p_pis">PIS %</label><input id="p_pis" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+    <div class="field"><label for="p_inss">INSS/CPP %</label><input id="p_inss" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+    <div class="field"><label for="p_iss">ISS %</label><input id="p_iss" type="number" min="0" max="100" step="any" oninput="recalcEfetivaAuto()"></div>
+  </div>
+  <div class="sub">O ISS é calculado só sobre as notas <b>sem retenção</b>. Nas notas com ISS retido, a parcela de ISS fica fora do DAS (os demais tributos continuam incidindo). A retenção é lida de cada nota e pode ser corrigida manualmente.<br><b>Alíquota efetiva total:</b> calculada automaticamente pela soma de IRPJ + CSLL + COFINS + PIS + INSS/CPP + ISS. Informe nos campos individuais as alíquotas efetivas de cada tributo, conforme o extrato do PGDAS-D. O sistema utiliza cada percentual diretamente, sem multiplicá-lo novamente.</div>
+</div>
+
+<div class="card">
+  <div class="step">2. Notas fiscais</div>
+  <h2>Enviar ZIP</h2>
+  <input type="file" id="zipfile" accept=".zip">
+  <div style="margin-top:10px"><button onclick="processZip()">Processar notas</button></div>
+  <div id="procmsg" class="sub"></div>
+</div>
+
+<div id="results"></div>
+
+<script>
+let parsedNotes = [];
+let ocrOriginalObjectUrl = null;
+let issOverrides = {};
+let empresasInfo = {};
+const TRIBUTOS = [["irpj","IRPJ"],["csll","CSLL"],["cofins","COFINS"],["pis","PIS"],["inss","INSS/CPP"]];
+
+// OCR da imagem do PGDAS-D roda no motor Python local (pytesseract) com a mesma interface do tesseract.js: nada sai desta máquina.
+const Tesseract={ PSM:{SPARSE_TEXT:11}, async recognize(canvas,lang,opts){
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+  const resp=await fetch('/api/ocr?psm='+((opts&&opts.tessedit_pageseg_mode)||11),{method:'POST',body:blob});
+  const d=await resp.json(); if(d.erro) throw new Error(d.erro);
+  if(opts&&opts.logger) opts.logger({status:'recognizing text',progress:1});
+  return {data:{words:d.words,text:d.text}}; } };
+function fmt(n){ return (n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function normalize(s){ return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function parseBRL(s){ s=(s||'').replace(/[^\d.,-]/g,''); if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.'); return parseFloat(s)||0; }
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const escapeRegex=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function parsePtDecimal(raw){
+  const clean = String(raw||'').replace(/[^\d,.-]/g,'').trim();
+  if(!clean) return null;
+  const normalized = clean.includes(',') ? clean.replace(/\./g,'').replace(',','.') : clean;
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : null;
+}
+
+function mapTaxKey(label){
+  const k = normalize(label).replace(/[^a-z0-9]/g,'');
+  if(k.startsWith('irpj')) return 'irpj';
+  if(k.startsWith('csll')) return 'csll';
+  if(k.startsWith('cofins')) return 'cofins';
+  if(k.startsWith('pis')) return 'pis';
+  if(k.includes('inss') || k.includes('cpp')) return 'inss';
+  if(k === 'iss' || k.startsWith('issqn')) return 'iss';
+  return null;
+}
+
+// Distância de edição limitada: tolera um caractere perdido/trocado pelo OCR
+// sem transformar qualquer texto parecido em um rótulo fiscal.
+function isNearOCRToken(token, expected, maxDistance=1){
+  if(token === expected) return true;
+  if(Math.abs(token.length - expected.length) > maxDistance) return false;
+  let previous = Array.from({length: expected.length + 1}, (_,i)=>i);
+  for(let i=1; i<=token.length; i++){
+    const current = [i];
+    let rowMin = current[0];
+    for(let j=1; j<=expected.length; j++){
+      const cost = token[i-1] === expected[j-1] ? 0 : 1;
+      current[j] = Math.min(current[j-1] + 1, previous[j] + 1, previous[j-1] + cost);
+      rowMin = Math.min(rowMin, current[j]);
+    }
+    if(rowMin > maxDistance) return false;
+    previous = current;
+  }
+  return previous[expected.length] <= maxDistance;
+}
+
+function classifyRowLabel(text){
+  // O OCR pode cortar a primeira letra junto à margem: "artilha"/"alor".
+  // A comparação é feita por palavra e com tolerância máxima de um caractere.
+  const tokens = normalize(text).replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean);
+  const hasNear = (...expected) => tokens.some(token => expected.some(label => isNearOCRToken(token, label, 1)));
+  if(hasNear('partilha')) return 'partilha';
+  if(hasNear('situacao')) return 'situacao';
+  if(hasNear('base','calculo')) return 'base';
+  if(hasNear('aliquota') || tokens.some(t=>t.startsWith('aliq'))) return 'aliquota';
+  if(hasNear('valor')) return 'valor';
+  return null;
+}
+
+function groupWordsIntoRows(words){
+  const sorted = words
+    .filter(w => w.text && w.text.trim() && w.bbox)
+    .map(w => ({
+      text: w.text.trim(),
+      conf: Number(w.confidence || 0),
+      x0: w.bbox.x0, x1: w.bbox.x1,
+      y0: w.bbox.y0, y1: w.bbox.y1,
+      cx: (w.bbox.x0 + w.bbox.x1)/2,
+      cy: (w.bbox.y0 + w.bbox.y1)/2,
+      h: Math.max(1, w.bbox.y1 - w.bbox.y0)
+    }))
+    .sort((a,b) => a.cy - b.cy);
+
+  const heights = sorted.map(w => w.h).sort((a,b) => a-b);
+  const medH = heights.length ? heights[Math.floor(heights.length/2)] : 14;
+  const tolY = Math.max(8, medH * 0.72);
+
+  const rows = [];
+  for(const w of sorted){
+    let target = rows.find(r => Math.abs(r.cy - w.cy) <= tolY);
+    if(!target){
+      target = { cy: w.cy, words: [] };
+      rows.push(target);
+    }
+    target.words.push(w);
+    target.cy = target.words.reduce((s,x)=>s+x.cy,0) / target.words.length;
+  }
+  rows.forEach(r => r.words.sort((a,b)=>a.x0-b.x0));
+  return rows.sort((a,b)=>a.cy-b.cy);
+}
+
+function assignCellToColumn(word, columns){
+  let best = null, bestDist = Infinity;
+  for(const col of columns){
+    // Compara tanto borda direita (alinhamento numérico do PGDAS-D) quanto centro
+    const dist = Math.min(Math.abs(word.x1 - col.x1), Math.abs(word.cx - col.cx));
+    if(dist < bestDist){ bestDist = dist; best = col; }
+  }
+  return best && bestDist <= Math.max(90, best.w * 1.4) ? best : null;
+}
+
+function previewAliquotaImage(file){
+  const selected = file || document.getElementById('aliqImg')?.files?.[0];
+  const review = document.getElementById('ocrVisualReview');
+  const original = document.getElementById('ocrOriginalPreview');
+  const meta = document.getElementById('ocrOriginalMeta');
+  if(!selected){
+    if(review) review.style.display='none';
+    return null;
+  }
+  if(ocrOriginalObjectUrl){ URL.revokeObjectURL(ocrOriginalObjectUrl); ocrOriginalObjectUrl=null; }
+  ocrOriginalObjectUrl = URL.createObjectURL(selected);
+  if(original){
+    original.src = ocrOriginalObjectUrl;
+    original.alt = 'Imagem original enviada: '+selected.name;
+  }
+  if(meta){
+    const sizeMB = selected.size / (1024 * 1024);
+    meta.textContent = `${selected.name} • ${sizeMB.toFixed(2).replace('.',',')} MB • arquivo original, sem tratamento visual`;
+  }
+  if(review) review.style.display='block';
+  const canvas = document.getElementById('ocrPreviewCanvas');
+  if(canvas) canvas.style.display='none';
+  const pending = document.getElementById('ocrOverlayPending');
+  if(pending) pending.style.display='block';
+  const title = document.getElementById('ocrDetectedLineTitle');
+  const line = document.getElementById('ocrDetectedLineText');
+  const lineMeta = document.getElementById('ocrDetectedLineMeta');
+  if(title) title.textContent='Linha Alíquota ainda não identificada';
+  if(line) line.textContent='Aguardando leitura do OCR.';
+  if(lineMeta) lineMeta.textContent='Aguardando leitura.';
+  return ocrOriginalObjectUrl;
+}
+
+function renderDetectedAliquotaLine(row, rowNumber){
+  const title = document.getElementById('ocrDetectedLineTitle');
+  const line = document.getElementById('ocrDetectedLineText');
+  const meta = document.getElementById('ocrDetectedLineMeta');
+  const text = row?.words?.map(w=>w.text).join(' ') || '';
+  const confidences = (row?.words || []).map(w=>Number(w.conf)).filter(Number.isFinite);
+  const average = confidences.length ? confidences.reduce((a,b)=>a+b,0)/confidences.length : null;
+  if(title) title.textContent = `Linha ${rowNumber || '?'} — identificada como “Alíquota”`;
+  if(line) line.textContent = text || 'O OCR localizou a faixa, mas não retornou texto para exibição.';
+  if(meta) meta.textContent = average===null ? 'Confiança média indisponível' : `Confiança média dos termos: ${average.toFixed(1)}%`;
+}
+
+function clearAliquotaImage(){
+  if(ocrOriginalObjectUrl){ URL.revokeObjectURL(ocrOriginalObjectUrl); ocrOriginalObjectUrl=null; }
+  const original = document.getElementById('ocrOriginalPreview');
+  if(original) original.removeAttribute('src');
+  const review = document.getElementById('ocrVisualReview');
+  if(review) review.style.display='none';
+  document.getElementById('aliqImg').value = '';
+  document.getElementById('imgStatus').textContent = '';
+  document.getElementById('imgAudit').innerHTML = '';
+  document.getElementById('ocrDebugBox').style.display = 'none';
+  document.getElementById('ocrDebugText').textContent = '';
+  const canvas = document.getElementById('ocrPreviewCanvas');
+  canvas.style.display = 'none';
+  canvas.width = 0; canvas.height = 0;
+  document.getElementById('ocrDetectedLineTitle').textContent = 'Linha Alíquota ainda não identificada';
+  document.getElementById('ocrDetectedLineText').textContent = 'Selecione uma imagem e clique em “Ler imagem e preencher”.';
+  document.getElementById('ocrDetectedLineMeta').textContent = 'Aguardando leitura.';
+  ['irpj','csll','cofins','pis','inss','iss'].forEach(k=>{
+    const el = document.getElementById('p_'+k);
+    if(el){ el.classList.remove('input-ok','input-warn'); }
+  });
+}
+
+function prepareImageCanvas(img){
+  const w = Math.max(1, img.naturalWidth || img.width || 1);
+  const h = Math.max(1, img.naturalHeight || img.height || 1);
+  const maxSide = 2600;
+  const maxPixels = 8_000_000;
+  const sourceScale = Math.min(maxSide / w, maxSide / h, Math.sqrt(maxPixels / (w * h)));
+  // Imagens pequenas recebem ampliação moderada; imagens grandes nunca são ampliadas.
+  const scale = Math.min(3, sourceScale, Math.max(1, 1800 / Math.max(w, h)));
+  const outW = Math.max(1, Math.round(w * scale));
+  const outH = Math.max(1, Math.round(h * scale));
+  const pad = 24;
+  const c = document.createElement('canvas');
+  c.width = outW + pad * 2;
+  c.height = outH + pad * 2;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if(!ctx) throw new Error('Não foi possível preparar a imagem para leitura.');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, pad, pad, outW, outH);
+  const im = ctx.getImageData(0, 0, c.width, c.height);
+  const d = im.data;
+  for(let i=0; i<d.length; i+=4){
+    const gray = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+    const value = Math.max(0, Math.min(255, (gray - 128) * 1.25 + 128));
+    d[i] = d[i+1] = d[i+2] = value;
+  }
+  ctx.putImageData(im, 0, 0);
+  return { canvas: c, scale, pad };
+}
+function drawAuditOverlay(img, scale, pad, columns, rowMap){
+  const prev = document.getElementById('ocrPreviewCanvas');
+  prev.width = Math.round(img.width * scale);
+  prev.height = Math.round(img.height * scale);
+  const ctx = prev.getContext('2d');
+  ctx.drawImage(img, 0, 0, prev.width, prev.height);
+
+  // Destaca faixa da linha Alíquota descontando o padding do canvas de OCR
+  if(rowMap.aliquota){
+    const ys = rowMap.aliquota.words.map(w=>w.y0 - pad), ye = rowMap.aliquota.words.map(w=>w.y1 - pad);
+    const y0 = Math.max(0, Math.min(...ys) - 3), y1 = Math.min(prev.height, Math.max(...ye) + 3);
+    ctx.fillStyle = 'rgba(216,243,76,0.16)';
+    ctx.fillRect(0, y0, prev.width, Math.max(4, y1 - y0));
+    ctx.strokeStyle = 'rgba(216,243,76,0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, y0, prev.width-2, Math.max(4, y1 - y0));
+  }
+  // Destaca colunas de tributos no cabeçalho descontando o padding
+  (columns || []).forEach(col=>{
+    ctx.strokeStyle = 'rgba(94,227,160,0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(col.x0 - pad - 2, col.y0 - pad - 2, (col.x1 - col.x0) + 4, (col.y1 - col.y0) + 4);
+  });
+  prev.style.display = 'block';
+  const pending = document.getElementById('ocrOverlayPending');
+  if(pending) pending.style.display='none';
+}
+
+function applyExtractedRates(records){
+  const expected = ['irpj','csll','cofins','pis','inss','iss'];
+  const byKey = new Map();
+  const rowsHtml = [];
+  let okCount = 0, warnCount = 0;
+  let sum = 0;
+
+  for(const r of records){
+    const key = mapTaxKey(r.key || r.tributo);
+    const aliq = parsePtDecimal(r.aliquotaRaw);
+    const base = parsePtDecimal(r.baseRaw);
+    const valor = parsePtDecimal(r.valorRaw);
+    const sit = normalize(r.situacaoRaw || '');
+    let status = 'ok';
+    let note = 'Validado';
+
+    if(!key){ status='err'; note='Tributo não identificado'; }
+    else if(byKey.has(key)){ status='err'; note='Tributo duplicado na leitura'; }
+    else if(aliq === null || !Number.isFinite(aliq) || aliq < 0 || aliq > 100){ status='err'; note='Alíquota ausente ou fora do intervalo de 0% a 100%'; }
+    else if(!Number.isFinite(r.conf) || r.conf < 75){ status='err'; note='Confiança do OCR na alíquota abaixo de 75% — leitura manual obrigatória'; }
+    else if(!sit){ status='err'; note='Situação não lida — confirme se a linha é tributada'; }
+    else if(!Number.isFinite(r.situacaoConf) || r.situacaoConf < 75){ status='err'; note='Confiança do OCR na situação abaixo de 75%'; }
+    else if(base === null || valor === null || base < 0 || valor < 0){ status='err'; note='Base de cálculo ou valor não lido'; }
+    else if(!sit.includes('tributad') || /\bnao\b/.test(sit) || sit.includes('imune') || sit.includes('isento')){ status='err'; note='Situação não confirmada como tributada — conferir'; }
+    else {
+      const esperado = base * aliq / 100;
+      const diff = Math.abs(esperado - valor);
+      if(diff > 0.02){ status='err'; note='Divergência na conferência Base × Alíquota = Valor'; }
+      else note = 'Base × Alíquota conferido';
+    }
+
+    if(key) byKey.set(key, { ...r, key, aliq, base, valor, status, note });
+    if(status === 'ok'){ okCount++; sum += aliq; } else warnCount++;
+  }
+
+  // A tabela do PGDAS-D deve identificar os seis tributos. Não se inventam colunas ausentes.
+  const missing = expected.filter(k => !byKey.has(k));
+  if(missing.length){
+    warnCount += missing.length;
+    for(const k of missing){
+      byKey.set(k, { key:k, tributo:k.toUpperCase(), aliquotaRaw:'', baseRaw:'', valorRaw:'', situacaoRaw:'', status:'err', note:'Coluna não identificada no cabeçalho' });
+    }
+  }
+  if(sum > 100.000001){
+    warnCount++;
+    const first = byKey.get('irpj');
+    if(first){ first.status='err'; first.note='Soma das alíquotas reconhecidas superior a 100%'; }
+  }
+
+  const labels = {irpj:'IRPJ',csll:'CSLL',cofins:'COFINS',pis:'PIS',inss:'INSS/CPP',iss:'ISS'};
+  for(const key of expected){
+    const r = byKey.get(key);
+    const good = r.status === 'ok';
+    rowsHtml.push(`<tr>
+      <td><b>${esc(labels[key])}</b></td>
+      <td>${esc(r.situacaoRaw || '-')}</td>
+      <td>${esc(r.aliquotaRaw || '-')}</td>
+      <td>${esc(r.baseRaw || '-')}</td>
+      <td>${esc(r.valorRaw || '-')}</td>
+      <td class="${good?'audit-ok':'audit-err'}">${esc(r.note)}</td>
+    </tr>`);
+  }
+
+  ['irpj','csll','cofins','pis','inss','iss'].forEach(k=>{
+    const el = document.getElementById('p_'+k);
+    if(el) el.classList.remove('input-ok','input-warn');
+  });
+
+  const allValid = warnCount === 0 && expected.every(k => byKey.get(k)?.status === 'ok');
+  if(allValid){
+    // Aplicação atômica: ou todas as seis alíquotas passam, ou nenhuma é alterada.
+    for(const key of expected){
+      const el = document.getElementById('p_'+key);
+      el.value = String(byKey.get(key).aliq);
+      el.classList.add('input-ok');
+    }
+    recalcEfetivaAuto();
+  } else {
+    for(const key of expected){
+      const el = document.getElementById('p_'+key);
+      if(el) el.classList.add('input-warn');
+    }
+  }
+
+  document.getElementById('imgAudit').innerHTML = `<table class="audit-table">
+    <thead><tr><th>Tributo</th><th>Situação</th><th>Alíquota (%)</th><th>Base (R$)</th><th>Valor (R$)</th><th>Validação</th></tr></thead>
+    <tbody>${rowsHtml.join('')}</tbody>
+  </table>${allValid ? '<p class="ok sub">Todas as seis alíquotas foram conferidas. Os campos foram preenchidos de uma só vez.</p>' : '<p class="warn sub">Nenhuma alíquota foi aplicada. Corrija a imagem ou preencha os campos manualmente; não use os valores desta leitura parcial.</p>'}`;
+  if(parsedNotes.length) renderResults();
+  return { okCount, warnCount, allValid };
+}
+async function processAliquotaImage(){
+  const file = document.getElementById('aliqImg').files[0];
+  const statusEl = document.getElementById('imgStatus');
+  const btn = document.getElementById('btnReadImg');
+  if(!file){ alert('Selecione uma imagem da tabela de alíquotas.'); return; }
+  previewAliquotaImage(file);
+  // Toda tentativa com um novo arquivo invalida os dados anteriores, inclusive
+  // quando o formato/limite/biblioteca falhar. Evita exibir DAS antigo como atual.
+  ['irpj','csll','cofins','pis','inss','iss'].forEach(k=>{
+    const el=document.getElementById('p_'+k);
+    el.value=''; el.classList.remove('input-ok','input-warn');
+  });
+  recalcEfetivaAuto();
+  document.getElementById('imgAudit').innerHTML = '';
+  document.getElementById('ocrPreviewCanvas').style.display = 'none';
+  document.getElementById('ocrOverlayPending').style.display = 'block';
+  if(parsedNotes.length) renderResults();
+  if(!/^image\/(png|jpeg|webp|bmp|tiff?)$/i.test(file.type) && !/\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)){
+    statusEl.innerHTML = '<span class="warn">Formato de imagem não suportado. Use PNG, JPG, WEBP, BMP ou TIFF. Os valores anteriores foram limpos; preencha as alíquotas manualmente.</span>'; return;
+  }
+  if(file.size > 15 * 1024 * 1024){
+    statusEl.innerHTML = '<span class="warn">A imagem ultrapassa 15 MB. Recorte a tabela e tente novamente. Os valores anteriores foram limpos.</span>'; return;
+  }
+  if(typeof Tesseract === 'undefined'){
+    statusEl.innerHTML = '<span class="warn">O motor de OCR não foi carregado. Verifique sua conexão. Os valores anteriores foram limpos.</span>';
+    return;
+  }
+
+  btn.disabled = true;
+  document.getElementById('aliqImg').disabled = true;
+  document.getElementById('btnClearImg').disabled = true;
+  statusEl.textContent = 'Preparando e analisando a imagem...';
+  try{
+    const sourceUrl = ocrOriginalObjectUrl || previewAliquotaImage(file);
+    const img = await new Promise((resolve,reject)=>{
+      const image = new Image();
+      image.onload = ()=>resolve(image);
+      image.onerror = ()=>reject(new Error('Não foi possível abrir a imagem selecionada.'));
+      image.src = sourceUrl;
+    });
+    const { canvas, scale, pad } = prepareImageCanvas(img);
+    statusEl.textContent = 'Reconhecendo a tabela...';
+    const { data } = await Tesseract.recognize(canvas, 'por', {
+      tessedit_pageseg_mode: Tesseract.PSM ? Tesseract.PSM.SPARSE_TEXT : 11,
+      logger: m => {
+        if(m.status === 'recognizing text') statusEl.textContent = `Reconhecendo tabela... ${Math.round((m.progress||0)*100)}%`;
+      }
+    });
+
+    let rawWords = Array.isArray(data.words) ? data.words.filter(w=>w.text && w.bbox) : [];
+    if(!rawWords.length && Array.isArray(data.blocks)){
+      for(const b of data.blocks||[]) for(const p of b.paragraphs||[]) for(const l of p.lines||[]) for(const w of l.words||[]){
+        if(w.text && w.bbox) rawWords.push(w);
+      }
+    }
+    if(!rawWords.length) throw new Error('O OCR não encontrou texto legível. Use um recorte mais nítido e alinhado.');
+
+    const rows = groupWordsIntoRows(rawWords);
+    const dbgBox = document.getElementById('ocrDebugBox');
+    const dbgTxt = document.getElementById('ocrDebugText');
+    if(dbgBox && dbgTxt){
+      dbgTxt.textContent = rows.map((r,i)=>`L${i+1}: `+r.words.map(w=>w.text).join(' ')).join('\n');
+      dbgBox.style.display = 'block';
+    }
+    const rowMap = {};
+    for(const row of rows){
+      const text = row.words.map(w=>w.text).join(' ');
+      // O rótulo de uma linha da tabela vem no início da linha. Olhar só as 3 primeiras palavras evita confundir a
+      // linha de resumo ("Receita Tributada Total ... Alíquota: 7,99%") com a linha Alíquota da tabela de partilha.
+      const first = row.words.slice(0,3).map(w=>w.text).join(' ');
+      const kind = classifyRowLabel(first);
+      if(kind && !rowMap[kind]) rowMap[kind] = row;
+    }
+
+    if(rowMap.aliquota){
+      const lineNumber = rows.indexOf(rowMap.aliquota) + 1;
+      renderDetectedAliquotaLine(rowMap.aliquota, lineNumber);
+      // Destaca a linha encontrada mesmo que outra parte da tabela falhe na validação.
+      drawAuditOverlay(img, scale, pad, [], rowMap);
+    } else {
+      document.getElementById('ocrDetectedLineTitle').textContent = 'Linha Alíquota não localizada';
+      document.getElementById('ocrDetectedLineText').textContent = 'O OCR não conseguiu identificar com segurança a linha Alíquota. Consulte as linhas brutas abaixo.';
+      document.getElementById('ocrDetectedLineMeta').textContent = 'Sem linha selecionada.';
+    }
+
+    if(!rowMap.partilha || !rowMap.situacao || !rowMap.aliquota || !rowMap.base || !rowMap.valor){
+      throw new Error('Não foram identificadas com segurança as linhas Partilha, Situação, Base de Cálculo, Alíquota e Valor. Nenhum campo foi alterado.');
+    }
+
+    const mapTaxKeyOCR = raw => {
+      const base = mapTaxKey(raw);
+      if(base) return base;
+      const k = normalize(raw).replace(/[^a-z0-9]/g,'').replace(/5/g,'s').replace(/1/g,'i').replace(/0/g,'o');
+      if(k.startsWith('irpj') || k === 'irj') return 'irpj';
+      if(k.startsWith('csll') || ['csl','csii','cssl'].includes(k)) return 'csll';
+      if(k.startsWith('cofin') || k.includes('ofins')) return 'cofins';
+      if(k === 'pis' || k === 'p1s') return 'pis';
+      if(k.includes('inss') || k.includes('cpp')) return 'inss';
+      if(['iss','1ss','i55'].includes(k) || k.startsWith('issqn')) return 'iss';
+      return null;
+    };
+    const mergeNumericTokens = words => {
+      const sorted = [...words].sort((a,b)=>a.x0-b.x0);
+      const merged=[];
+      for(const w of sorted){
+        const prev=merged[merged.length-1];
+        if(prev && (w.x0-prev.x1)<=Math.max(14,prev.h*0.75) && /[\d.,]$/.test(prev.text) && /^[\d.,%]+$/.test(w.text)){
+          prev.text += w.text;
+          prev.x1=w.x1; prev.cx=(prev.x0+prev.x1)/2; prev.conf=Math.min(prev.conf,w.conf);
+        } else merged.push({...w});
+      }
+      return merged;
+    };
+
+    const headerTokens=[];
+    const seenKeys=new Set();
+    const hw=rowMap.partilha.words;
+    for(let i=0;i<hw.length;i++){
+      const w=hw[i], next=hw[i+1];
+      let key=mapTaxKeyOCR(w.text);
+      let label=w.text;
+      let x0=w.x0, x1=w.x1, y0=w.y0, y1=w.y1;
+      if(!key && next){
+        const combined=mapTaxKeyOCR(w.text+' '+next.text);
+        if(combined){ key=combined; label=w.text+' '+next.text; x1=next.x1; y0=Math.min(w.y0,next.y0); y1=Math.max(w.y1,next.y1); i++; }
+      }
+      if(key && !seenKeys.has(key)){
+        seenKeys.add(key);
+        headerTokens.push({label,key,x0,x1,y0,y1,cx:(x0+x1)/2,w:Math.max(20,x1-x0)});
+      }
+    }
+
+    const expected = ['irpj','csll','cofins','pis','inss','iss'];
+    const missing = expected.filter(k=>!seenKeys.has(k));
+    if(headerTokens.length !== 6 || missing.length){
+      throw new Error('Cabeçalho incompleto ou ambíguo. Tributos não reconhecidos: '+(missing.map(k=>k.toUpperCase()).join(', ')||'há colunas repetidas')+'. A ferramenta não presumirá a posição de colunas ausentes.');
+    }
+    const columns=headerTokens.sort((a,b)=>a.cx-b.cx);
+    columns.forEach((col,i)=>{
+      col.minX = i===0 ? 0 : (columns[i-1].cx+col.cx)/2;
+      col.maxX = i===columns.length-1 ? canvas.width : (col.cx+columns[i+1].cx)/2;
+    });
+
+    drawAuditOverlay(img, scale, pad, columns, rowMap);
+    const pickCell=(row,col,allowText=false)=>{
+      const candidates=row.words.filter(w=>w.cx>=col.minX && w.cx<col.maxX && (allowText || parsePtDecimal(w.text)!==null));
+      if(!candidates.length) return null;
+      const merged=allowText ? candidates : mergeNumericTokens(candidates);
+      merged.sort((a,b)=>Math.abs(a.cx-col.cx)-Math.abs(b.cx-col.cx));
+      if(merged.length>1 && Math.abs(merged[0].cx-col.cx)===Math.abs(merged[1].cx-col.cx)) return null;
+      return merged[0];
+    };
+    const labels={irpj:'IRPJ',csll:'CSLL',cofins:'COFINS',pis:'PIS',inss:'INSS/CPP',iss:'ISS'};
+    const records=columns.map(col=>{
+      const a=pickCell(rowMap.aliquota,col), b=pickCell(rowMap.base,col), v=pickCell(rowMap.valor,col);
+      const sit=rowMap.situacao?pickCell(rowMap.situacao,col,true):null;
+      return {
+        key:col.key, tributo:labels[col.key],
+        aliquotaRaw:a?.text||'', baseRaw:b?.text||'', valorRaw:v?.text||'',
+        situacaoRaw:sit?.text||'', situacaoConf:sit?Number(sit.conf):0, conf:a?Number(a.conf):0
+      };
+    });
+    const result=applyExtractedRates(records);
+    statusEl.innerHTML = result.allValid
+      ? '<span class="ok">✓ Seis tributos reconhecidos. Cabeçalho, linha Alíquota e cruzamento Base × Alíquota ≈ Valor conferidos.</span>'
+      : `<span class="warn">⚠ Leitura não aprovada: ${result.okCount} linha(s) passaram e ${result.warnCount} falharam. Nenhum campo foi preenchido.</span>`;
+  }catch(e){
+    statusEl.innerHTML = '<span class="warn">'+esc(e.message||String(e))+'</span>';
+  }finally{
+    btn.disabled=false;
+    document.getElementById('aliqImg').disabled = false;
+    document.getElementById('btnClearImg').disabled = false;
+  }
+}
+// ===== Retenção de ISS =====
+// Cruza indicadores estruturados (ABRASF, NFS-e nacional), valor retido e texto livre.
+// Na dúvida (conflito/ambíguo) não decide sozinho: marca para conferência.
+const ISS_LABEL={retido:'ISS RETIDO',nao_retido:'ISS não retido',sem_indicador:'sem indicador de retenção',indefinido:'retenção indefinida',conflito:'indicadores conflitantes',nao_lido:'não lido'};
+const isRet=n=>n.issManual?n.issManual==='retido':n.iss.status==='retido';
+const needsReview=n=>!n.issManual&&!['retido','nao_retido'].includes(n.iss.status);
+function formatCNPJ(d){
+  const c=String(d||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return c.length===14?c.replace(/([A-Z0-9]{2})([A-Z0-9]{3})([A-Z0-9]{3})([A-Z0-9]{4})(\d{2})/,'$1.$2.$3/$4-$5'):c;
+}
+const PARTICLES=['DE','DA','DO','DAS','DOS'];
+const up=s=>normalize(s).toUpperCase();
+// Títulos e especialidades qualificam a pessoa, não fazem parte do nome.
+const TITULO=/^(?:DRA?|DOUTORA?|PROFA?|MEDIC[OA]|[A-Z]+(?:LOG(?:O|A|IA|ISTA)|IATRA|IATRIA)|CIRURGIA[O]?|CIRURGI[A]|ORTOPEDISTA|INTENSIVISTA|ANESTESISTA|OBSTETRA|NUTRICIONISTA|GENERALISTA|PLANTONISTA|CLINIC[OA])$/;
+function near(a,b){ if(Math.abs(a.length-b.length)>1||Math.min(a.length,b.length)<5) return false;
+  if(a.length===b.length && a.slice(0,-1)===b.slice(0,-1) && /[oa]{2}/.test(a.slice(-1)+b.slice(-1))) return false;
+  let i=0; while(i<a.length && a[i]===b[i]) i++;
+  return a.slice(i+1)===b.slice(i+1)||a.slice(i)===b.slice(i+1)||a.slice(i+1)===b.slice(i); }
+const toks=n=>normalize(n).split(/\s+/).filter(t=>!PARTICLES.includes(t.toUpperCase()));
+const canon=n=>toks(String(n).replace(/[.,;:()\-]/g,' ')).filter(t=>!TITULO.test(t.toUpperCase()));
+const subseq=(s,l,eq)=>{ let i=0; for(const t of s){ while(i<l.length&&!eq(t,l[i])) i++; if(i++===l.length) return false; } return true; };
+const pair=(a,b)=>[canon(a),canon(b)].sort((p,q)=>p.length-q.length);
+function samePerson(a,b){ const [s,l]=pair(a,b); return s.length>0 && s[0]===l[0] && subseq(s,l,(x,y)=>x===y); }
+function similar(a,b){ const [s,l]=pair(a,b); if(!s.length) return false;
+  const eq=(x,y)=>x===y||near(x,y)||(x.length===1&&y[0]===x)||(y.length===1&&x[0]===y);
+  return s.length===1 ? eq(s[0],l[0]) : subseq(s,l,eq); }
+let merges={};
+let suggestions=[];
+let dismissedSuggestions=new Set();
+const keyOf=n=>canon(n).join(' ').replace(/'/g,'');
+const resolve=k=>{ while(merges[k]) k=merges[k]; return k; };
+function cluster(notes){ const groups=[];
+  const lidos=new Set(notes.filter(n=>!n.manual).map(n=>n.rawName));
+  const manual=new Set(notes.filter(n=>n.manual&&!lidos.has(n.rawName)).map(n=>n.rawName));
+  [...new Set(notes.map(n=>n.rawName).filter(Boolean))]
+    .sort((a,b)=>canon(b).length-canon(a).length||a.localeCompare(b))
+    .forEach(name=>{
+      let hit=groups.filter(g=>keyOf(g.name)===keyOf(name));
+      if(!hit.length&&!manual.has(name)) hit=groups.filter(g=>g.all.every(o=>!manual.has(o)&&samePerson(o,name)));
+      if(hit.length===1) hit[0].all.push(name); else groups.push({name,all:[name]}); });
+  const byKey=new Map(groups.map(g=>[keyOf(g.name),g]));
+  notes.forEach(n=>{ let g=n.rawName&&groups.find(g=>g.all.includes(n.rawName));
+    if(g){ const k=resolve(keyOf(g.name)); g=byKey.get(k)||g; }
+    n.medicoName=g?g.name:null; n.medicoKey=g?keyOf(g.name):null; });
+  const vivos=groups.filter(g=>!merges[keyOf(g.name)]);
+  suggestions=[];
+  vivos.forEach((g,i)=>vivos.slice(i+1).forEach(h=>{
+    const a=keyOf(g.name), b=keyOf(h.name);
+    const pairId=[a,b].sort().join('||');
+    if(similar(g.name,h.name) && !dismissedSuggestions.has(pairId)) suggestions.push([g,h].map(x=>({key:keyOf(x.name),name:x.name})));
+  })); }
+function dismissSuggestion(a,b){ dismissedSuggestions.add([resolve(a),resolve(b)].sort().join('||')); cluster(parsedNotes); renderResults(); }
+function mergeGroups(from,to){ from=resolve(from); to=resolve(to); if(from===to) return;
+  merges[from]=to; if(issOverrides[from]!==undefined&&issOverrides[to]===undefined) issOverrides[to]=issOverrides[from];
+  cluster(parsedNotes); renderResults(); }
+const TAX_KEYS = ['irpj','csll','cofins','pis','inss','iss'];
+function getTaxConfiguration(){
+  const rates = {};
+  const errors = [];
+  for(const key of TAX_KEYS){
+    const el=document.getElementById('p_'+key);
+    const raw=String(el?.value ?? '').trim();
+    if(raw===''){ errors.push('Informe a alíquota de '+key.toUpperCase()+' (use 0 quando não houver incidência).'); continue; }
+    const n=Number(raw);
+    if(!Number.isFinite(n) || n<0 || n>100){ errors.push('A alíquota de '+key.toUpperCase()+' deve estar entre 0% e 100%.'); continue; }
+    rates[key]=n;
+  }
+  const complete=TAX_KEYS.every(k=>Object.prototype.hasOwnProperty.call(rates,k));
+  const sum=complete?TAX_KEYS.reduce((a,k)=>a+rates[k],0):NaN;
+  // Os seis campos recebem alíquotas efetivas individuais. A alíquota efetiva
+  // total é somente a soma delas; nunca funciona como multiplicador.
+  let mode=null, factor=1;
+  if(complete){
+    if(sum<=0){
+      errors.push('A soma das alíquotas efetivas deve ser maior que 0%.');
+    } else if(sum>=50){
+      errors.push('A soma das alíquotas individuais ('+sum.toFixed(4)+'%) está fora do intervalo esperado para alíquotas efetivas. Confira se foram informados percentuais efetivos por tributo, e não a partilha do Anexo que soma 100%.');
+    } else {
+      mode='efetivas';
+    }
+  }
+  return {valid:errors.length===0, errors, rates, sum, effectiveTotal:sum, mode, factor};
+}
+function getPartilha(){
+  const config=getTaxConfiguration();
+  return config.rates;
+}
+function recalcEfetivaAuto(){
+  const totalEl=document.getElementById('p_ef');
+  if(!totalEl) return NaN;
+  let sum=0;
+  let hasAny=false;
+  for(const key of TAX_KEYS){
+    const raw=String(document.getElementById('p_'+key)?.value ?? '').trim();
+    if(raw==='') continue;
+    const value=Number(raw);
+    if(!Number.isFinite(value) || value<0 || value>100){
+      totalEl.value='';
+      totalEl.classList.remove('input-ok');
+      totalEl.classList.add('input-warn');
+      return NaN;
+    }
+    hasAny=true;
+    sum+=value;
+  }
+  totalEl.classList.remove('input-warn');
+  totalEl.value=hasAny ? String(Number(sum.toFixed(12))) : '';
+  const complete=TAX_KEYS.every(key=>String(document.getElementById('p_'+key)?.value ?? '').trim()!=='');
+  totalEl.classList.toggle('input-ok', complete && sum>0 && sum<50);
+  return hasAny ? sum : 0;
+}
+// Mantém o total sincronizado ao carregar a página e ao editar qualquer tributo.
+recalcEfetivaAuto();
+// O reconhecimento das notas roda no motor Python local (iniciar.sh / iniciar.bat): nada sai desta máquina.
+let ultimoArquivo=null;
+const issUI=r=>{ if(r.erro) return 'nao_lido'; const st=r.iss.status, c=(r.campos.iss_retido||{}).status; return (st==='retido'||st==='nao_retido')&&c==='requer_confirmacao'?'indefinido':st; };
+function montaNota(r){
+  const c=r.campos||{}, g=k=>c[k]?c[k].valor:null, desc=String(g('descricao')||'').replace(/\s+/g,' ');
+  const n={file:esc(r.arquivo), sha:r.sha256, rawName:r.medico||null, valor:parseFloat(g('valor_servicos'))||0, notaNum:esc(g('numero_nota')||'-'), duplicate:false,
+    iss:{status:issUI(r), amount:parseFloat(r.iss.valor_retido)||0, evidence:r.iss.evidencias||[]}, issManual:'', valueIssue:false, empCnpj:'',
+    duvidas:r.erro?[]:(r.duvidas||[]), divergencias:r.divergencias||[]};
+  const pre=c.doc_prestador, cnpj=(pre&&pre.status==='validado'&&String(pre.valor).length===14)?String(pre.valor):'';   // só CNPJ com dígito verificador válido
+  n.empCnpj=cnpj; n.emp=cnpj?{cnpj,razaoSocial:g('razao_prestador')||'Empresa sem nome'}:null;
+  n.valueIssue=!Number.isFinite(n.valor)||n.valor<=0;
+  n.excerpt=r.erro?'Arquivo não pôde ser lido: '+esc(r.erro):(n.valueIssue?'VALOR NÃO LIDO OU ZERO · ':'')+esc((desc||'Sem descrição de serviço').slice(0,160));
+  const toma=String(g('doc_tomador')||''), comp=g('competencia')||'', emis=String(g('data_emissao')||'').slice(0,10);
+  n.dupKey=(cnpj&&toma&&n.valor>0&&comp&&emis)?[cnpj,toma,n.valor,comp,emis].join('|'):'';
+  n.numRaw=g('numero_nota'); n.serie=String(g('serie')||''); n.descRaw=desc;
+  if(r.erro){ n.valueIssue=true; n.iss={status:'nao_lido',amount:0,evidence:['Falha na leitura do arquivo']}; }
+  return n; }
+async function processZip(prev){
+  const file=document.getElementById('zipfile').files[0]||ultimoArquivo, msg=document.getElementById('procmsg');
+  if(!file){ alert('Selecione um arquivo .zip'); return; }
+  const config=getTaxConfiguration();
+  if(!config.valid){ msg.textContent='Não foi possível iniciar: '+config.errors.join(' '); return; }
+  if(file.size>100*1024*1024){ msg.textContent='O ZIP ultrapassa 100 MB. Divida o arquivo em lotes menores.'; return; }
+  ultimoArquivo=file; msg.textContent='Enviando ao motor local e validando o ZIP...';
+  if(!prev) document.getElementById('results').innerHTML='';
+  let data; try{ const resp=await fetch('/api/processar',{method:'POST',body:file,headers:{'X-Nome':file.name}}); data=await resp.json(); }
+  catch(e){ msg.textContent='Motor Python não encontrado. Abra esta página pelo endereço do motor local (iniciar.sh / iniciar.bat).'; return; }
+  if(data.erro){ msg.textContent=data.erro; return; }
+  if(!data.notas.length){ msg.textContent='O ZIP não contém arquivos XML, TXT ou PDF compatíveis.'; return; }
+  const antigos={}; (prev||[]).forEach(n=>{ if(n.sha) antigos[n.sha]=n; });
+  if(!prev){ issOverrides={}; merges={}; dismissedSuggestions=new Set(); }
+  parsedNotes=[]; empresasInfo={}; const seen=new Set(); let readCount=0, failedCount=0;
+  for(const r of data.notas){
+    const n=montaNota(r), o=antigos[n.sha]; if(o){ n.issManual=o.issManual; if(o.manual){ n.rawName=o.rawName; n.manual=true; } }
+    parsedNotes.push(n);
+    if(r.erro){ failedCount++; continue; }
+    if(n.valueIssue) failedCount++;
+    readCount++;
+    // Só identifica duplicidade exata quando o CNPJ do prestador e o número existem.
+    const exactKey=(n.empCnpj&&n.numRaw)?[n.empCnpj,n.serie.trim(),String(n.numRaw).trim()].join('|'):'';
+    if(exactKey){ if(seen.has(exactKey)) n.duplicate=true; else seen.add(exactKey); }
+    if(n.emp){ (empresasInfo[n.emp.cnpj]||={razaoSocial:esc(n.emp.razaoSocial),count:0}).count++; }
+  }
+  const grpDup={}; parsedNotes.forEach(n=>{ if(n.dupKey&&!n.duplicate) (grpDup[n.dupKey]||=[]).push(n); });
+  Object.values(grpDup).forEach(a=>{ if(a.length>1){ const nn=x=>parseFloat(String(x.notaNum).replace(/\D/g,''))||0; a.sort((x,y)=>nn(x)-nn(y));
+    a.slice(1).forEach(n=>{ n.dupProv=true; n.dupDe=a[0].notaNum; n.dupReviewed=false; const o=antigos[n.sha]; if(o&&o.dupProv){ n.dupReviewed=o.dupReviewed; n.forcar=o.forcar; } }); } });
+  cluster(parsedNotes);
+  msg.textContent=`${readCount} arquivo(s) processado(s) de ${data.notas.length}.`+
+    (data.ignorados?` ${data.ignorados} arquivo(s) de outro formato ignorado(s).`:'')+
+    (failedCount?` ${failedCount} arquivo(s) com leitura/valor pendente; o cálculo ficará bloqueado até a correção.`:'');
+  renderResults();
+}
+async function confirmarDuvida(idx,conceito,i){
+  const sel=document.getElementById('dv_c_'+i); if(!sel||!sel.value) return;
+  const st=document.getElementById('dv_s_'+i), n=parsedNotes[idx];
+  try{ const resp=await fetch('/api/corrigir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:n.sha,conceito,chave:sel.value,sentido:st?st.value:null})});
+    const d=await resp.json(); if(d.erro){ alert(d.erro); return; } }catch(e){ alert('Motor local indisponível.'); return; }
+  await processZip(parsedNotes);
+}
+function assignMedico(idx, typed){
+  typed=(typed||'').replace(/[<>"&\\]/g,'').trim(); if(!typed) return;
+  parsedNotes[idx].rawName=typed; parsedNotes[idx].manual=true; delete merges[keyOf(typed)]; cluster(parsedNotes); renderResults();
+}
+function updateISS(key, value){
+  if(String(value).trim()==='') delete issOverrides[key];
+  else { const n=Number(value); if(!Number.isFinite(n)||n<0||n>100){ alert('A alíquota de ISS deve estar entre 0% e 100%.'); renderResults(); return; } issOverrides[key]=n; }
+  renderResults();
+}
+function setIssManual(idx, v){ parsedNotes[idx].issManual=v; renderResults(); }
+function setForcar(idx, v){ parsedNotes[idx].forcar=v; parsedNotes[idx].dupReviewed=true; renderResults(); }
+const getIssPct=()=>parseFloat(document.getElementById('p_iss').value)||0;
+
+function renderResults(){
+  const config=getTaxConfiguration();
+  const partilha=config.rates, issGlobal=Number(partilha.iss||0), ef=config.factor;
+  const grupos = {};
+  const blockers=[...config.errors];
+  const empresaKeys=Object.keys(empresasInfo);
+  // Notas expressamente mantidas fora da soma não podem bloquear a apuração
+  // por pendências próprias; continuam visíveis na revisão de duplicidades.
+  const activeNotes=parsedNotes.filter(n=>!n.duplicate&&!(n.dupProv&&!n.forcar));
+  const missingCnpj=activeNotes.filter(n=>!n.empCnpj).length;
+  const missingDoctor=activeNotes.filter(n=>!n.medicoKey).length;
+  const invalidValues=activeNotes.filter(n=>n.valueIssue||!Number.isFinite(n.valor)||n.valor<=0).length;
+  const exactDuplicates=parsedNotes.filter(n=>n.duplicate).length;
+  const unresolvedPossible=parsedNotes.filter(n=>n.dupProv&&!n.dupReviewed).length;
+  const unresolvedIss=activeNotes.filter(n=>needsReview(n)).length;
+  if(!parsedNotes.length) blockers.push('Nenhuma nota fiscal foi carregada.');
+  else if(!activeNotes.length) blockers.push('Todas as notas foram excluídas da soma. Não há notas válidas para calcular.');
+  if(empresaKeys.length>1) blockers.push('O ZIP contém mais de um CNPJ de prestador. Separe as empresas em arquivos diferentes para não misturar apurações.');
+  if(missingCnpj) blockers.push(missingCnpj+' nota(s) sem CNPJ do prestador confirmado. Confira o XML antes de apurar.');
+  if(missingDoctor) blockers.push(missingDoctor+' nota(s) sem médico identificado ou atribuído manualmente.');
+  if(invalidValues) blockers.push(invalidValues+' nota(s) sem valor fiscal válido e positivo.');
+  if(exactDuplicates) blockers.push(exactDuplicates+' duplicidade(s) exata(s) detectada(s). Revise o ZIP e remova/reconcilie as notas repetidas antes de calcular.');
+  if(unresolvedPossible) blockers.push(unresolvedPossible+' possível(is) duplicidade(s) aguardando decisão.');
+  if(unresolvedIss) blockers.push(unresolvedIss+' nota(s) com retenção de ISS não confirmada. Defina Retido ou Não retido em cada uma.');
+  if(suggestions.length) blockers.push(suggestions.length+' possível(is) correspondência(s) entre médicos. Confirme se são a mesma pessoa ou mantenha os nomes separados.');
+  const canCalculate=blockers.length===0;
+  const modoHtml=!canCalculate?`<div class="card" style="border-color:var(--danger)"><h2 class="warn">⛔ Cálculo bloqueado — revisão obrigatória</h2><div class="sub">Nenhum valor de DAS será apresentado enquanto houver pendências que possam alterar a apuração.</div><ul>${blockers.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul></div>`:'';
+  let dupCount = 0;
+  let empresaBanner = '';
+  if(empresaKeys.length === 1){
+    const e = empresasInfo[empresaKeys[0]];
+    empresaBanner = `<div class="card" style="border-color:var(--good)"><div class="ok" style="font-size:.85rem">✓ Empresa identificada: <b>${e.razaoSocial}</b> — CNPJ ${formatCNPJ(empresaKeys[0])} (${e.count} nota(s))</div></div>`;
+  } else if(empresaKeys.length > 1){
+    const lista = empresaKeys.map(k=>`${empresasInfo[k].razaoSocial} — CNPJ ${formatCNPJ(k)} (${empresasInfo[k].count} nota(s))`).join('<br>');
+    empresaBanner = `<div class="card"><div class="warn" style="font-size:.85rem">⚠ Este ZIP contém notas de mais de uma empresa:<br>${lista}<br>Separe por CNPJ antes de apurar.</div></div>`;
+  } else if(!empresaKeys.length){
+    empresaBanner = `<div class="card"><div class="warn" style="font-size:.85rem">⚠ Não foi possível confirmar o CNPJ do prestador nas notas.</div></div>`;
+  }
+
+  parsedNotes.forEach(n=>{
+    if(n.medicoKey && !n.duplicate && !(n.dupProv && !n.forcar)){
+      if(!grupos[n.medicoKey]) grupos[n.medicoKey] = {nome:n.medicoName, notas:[], total:0, retBase:0, retQtd:0, retXml:0, revisar:0, semInd:0, nomesVistos:new Set()};
+      grupos[n.medicoKey].notas.push(n);
+      grupos[n.medicoKey].total += n.valor;
+      const g0=grupos[n.medicoKey];
+      if(isRet(n)){ g0.retQtd++; g0.retBase+=n.valor; g0.retXml+=n.iss.amount||0; }
+      else if(needsReview(n)) g0.revisar++;
+      else if(!n.issManual&&n.iss.status==='sem_indicador') g0.semInd++;
+      grupos[n.medicoKey].nomesVistos.add(n.rawName);
+    }
+    if(n.duplicate) dupCount++;
+  });
+
+  let grandRevenue=0, grandDas=0, grandRet=0;
+  const keys = Object.keys(grupos);
+
+  const cards = canCalculate ? keys.map(key=>{
+    const g = grupos[key];
+    const vals = {};
+    TRIBUTOS.forEach(([k])=> vals[k] = Math.round((g.total * (partilha[k]/100) * ef + Number.EPSILON) * 100)/100);
+    const own=issOverrides[key], issPct=own!==undefined?own:issGlobal;
+    const issBase=Math.round((g.total-g.retBase + Number.EPSILON)*100)/100;
+    const issVal = Math.round((issBase * (issPct/100) * ef + Number.EPSILON)*100)/100;
+    const das = Object.values(vals).reduce((a,b)=>a+b,0) + issVal;
+    grandRevenue += g.total; grandDas += das; grandRet += g.retBase;
+    const partilhaRow = TRIBUTOS.map(([k,label])=>`<div style="font-size:.78rem">${label}<br><b>${fmt(vals[k])}</b></div>`).join('')
+      + `<div style="font-size:.78rem">ISS (DAS)<br><b>${fmt(issVal)}</b></div>`;
+    const retLine = g.retQtd>0
+      ? `<div class="sub ok" style="margin-top:8px">🔒 ${g.retQtd} nota(s) com ISS retido (receita ${fmt(g.retBase)}) — fora da base do ISS no DAS${g.retXml>0?' · ISS retido informado nos XMLs: '+fmt(g.retXml):''}.</div>`
+      : `<div class="sub" style="margin-top:8px">Nenhuma nota com ISS retido.</div>`;
+    const conflitoWarn = g.nomesVistos.size>1 ? `<div class="warn" style="font-size:.78rem;margin-top:6px">⚠ Grafias unificadas: ${[...g.nomesVistos].map(esc).join(', ')} — confirme se é a mesma pessoa.</div>` : '';
+    return `<div class="card">
+      <h2>${esc(g.nome)}</h2>
+      <div style="font-size:.85rem;color:var(--muted);margin-bottom:6px">${g.notas.length} nota(s) · receita ${fmt(g.total)} · base do ISS ${fmt(issBase)}</div>
+      <div class="field" style="max-width:230px;margin-bottom:8px"><label>ISS % só deste médico (opcional)</label>
+        <input type="number" step="any" placeholder="${issGlobal||'usa o ISS geral'}" value="${own!==undefined?own:''}" onchange="updateISS('${esc(key)}', this.value)"></div>
+      <div class="grid">${partilhaRow}</div>
+      <div style="margin-top:6px;font-size:1.05rem"><b style="color:var(--accent)">DAS: ${fmt(das)}</b></div>
+      ${retLine}
+      ${g.revisar?`<div class="warn" style="font-size:.78rem;margin-top:6px">⚠ ${g.revisar} nota(s) com retenção a conferir (veja o quadro acima) — cálculo bloqueado até a confirmação.</div>`:''}
+      ${g.semInd?`<div class="sub" style="margin-top:6px">${g.semInd} nota(s) sem indicador de retenção no arquivo.</div>`:''}
+      ${conflitoWarn}
+    </div>`;
+  }).join('') : '';
+
+  const pendentes = parsedNotes.map((n,idx)=>({n,idx})).filter(o=>!o.n.medicoKey);
+  const nomesConhecidos = [...new Set(Object.values(grupos).map(g=>g.nome))];
+  const datalistHtml = `<datalist id="nomesConhecidos">${nomesConhecidos.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+
+  const pendHtml = pendentes.length===0 ? '' : `<div class="card">
+    <h2 class="warn">⚠ Pendentes de identificação (${pendentes.length})</h2>
+    <div class="sub">Não foi encontrado um nome de médico no texto da nota — digite o nome para cadastrar (ou corrigir) manualmente.</div>
+    ${pendentes.map(o=>`<div class="pending-row">
+      <span style="min-width:140px">${o.n.file}</span>
+      <span class="excerpt">${o.n.excerpt}</span>
+      <input list="nomesConhecidos" placeholder="Nome do médico" style="max-width:180px"
+        onkeydown="if(event.key==='Enter'){assignMedico(${o.idx}, this.value); this.blur();}">
+    </div>`).join('')}
+  </div>`;
+
+  const sugHtml = suggestions.length===0 ? '' : `<div class="card"><h2 class="warn">⚠ Possível mesmo médico (${suggestions.length})</h2>
+    <div class="sub">Os valores estão separados. Para liberar o cálculo, confirme se são a mesma pessoa ou registre que são pessoas diferentes.</div>
+    ${suggestions.map(([a,b])=>`<div class="pending-row"><span>${esc(a.name)} ↔ ${esc(b.name)}</span>
+      <button class="small ghost" onclick="mergeGroups('${esc(b.key)}','${esc(a.key)}')">Unir como ${esc(a.name)}</button>
+      <button class="small ghost" onclick="dismissSuggestion('${esc(a.key)}','${esc(b.key)}')">São pessoas diferentes</button></div>`).join('')}
+  </div>`;
+
+  const dupHtml = dupCount===0 ? '' : `<div class="card"><h2 class="warn">⚠ ${dupCount} nota(s) duplicada(s) detectada(s) e não somada(s)</h2>
+    ${parsedNotes.filter(n=>n.duplicate).map(n=>`<div class="pending-row"><span>${n.file}</span><span class="excerpt">${esc(n.medicoName||'sem médico')} — nota ${n.notaNum}</span></div>`).join('')}
+  </div>`;
+
+  const issSelect=(idx,n)=>`<select style="max-width:150px" onchange="setIssManual(${idx},this.value)"><option value="">${n.issManual?'Voltar ao automático':'Automático: '+ISS_LABEL[n.iss.status]}</option><option value="retido"${n.issManual==='retido'?' selected':''}>Retido</option><option value="nao_retido"${n.issManual==='nao_retido'?' selected':''}>Não retido</option></select>`;
+  const issEvid=n=>esc(n.iss.evidence.join(' | ')||'nenhum indicador de retenção encontrado');
+  const issResumo=n=>n.issManual?'ISS '+(n.issManual==='retido'?'RETIDO':'não retido')+' (definido por você)':ISS_LABEL[n.iss.status]+(n.iss.status==='retido'?(n.iss.amount?' · '+fmt(n.iss.amount):' · valor não informado'):'');
+  const ROT={valor_servicos:'Valor dos serviços',numero_nota:'Número da nota',doc_prestador:'CNPJ/CPF do prestador',iss_retido:'Indicador de ISS retido'};
+  const dvs = parsedNotes.map((n,idx)=>({n,idx})).filter(o=>!o.n.duplicate).flatMap(o=>(o.n.duvidas||[]).map(d=>({...o,d})));
+  const duvHtml = dvs.length===0 ? '' : `<div class="card"><h2 class="warn">⚠ Campos a confirmar (${dvs.length})</h2>
+    <div class="sub">O motor não teve segurança sobre estes campos e não presumiu nada. Escolha o campo correto do documento: ele aprende e aplica nas demais notas.</div>
+    ${dvs.slice(0,40).map((o,i)=>`<div class="pending-row"><span style="min-width:140px">${o.n.file}</span><span class="excerpt">${ROT[o.d.conceito]||o.d.conceito} · ${o.d.motivo}</span>
+      <select id="dv_c_${i}">${o.d.candidatos.map(c=>`<option value="${esc(c.chave)}"${c.sugerido?' selected':''}>${esc(c.rotulo)} = ${esc(c.valor)}</option>`).join('')}</select>
+      ${o.d.conceito==='iss_retido'?`<select id="dv_s_${i}"><option value="sim">neste documento: retido</option><option value="nao">neste documento: não retido</option></select>`:''}
+      <button class="small ghost" onclick="confirmarDuvida(${o.idx},'${o.d.conceito}',${i})">Confirmar</button></div>`).join('')}</div>`;
+  const dp = parsedNotes.map((n,idx)=>({n,idx})).filter(o=>o.n.dupProv);
+  const dupProvHtml = dp.length===0 ? '' : `<div class="card"><h2 class="warn">⚠ Possível nota em duplicidade (${dp.length})</h2>
+    <div class="sub">Mesmo prestador, mesmo tomador, mesmo valor, mesma competência e mesmo dia de emissão, com número diferente. Registre uma decisão para cada caso.</div>
+    ${dp.map(o=>`<div class="pending-row"><span>Nota ${o.n.notaNum} (${fmt(o.n.valor)}) parece repetir a nota ${esc(o.n.dupDe)}</span><button class="small ghost" onclick="setForcar(${o.idx},true)">Somar mesmo assim</button><button class="small ghost" onclick="setForcar(${o.idx},false)">Manter fora da soma</button><div class="sub" style="width:100%;font-size:.72rem">${o.n.dupReviewed?(o.n.forcar?'Decisão registrada: somar.':'Decisão registrada: manter fora da soma.'):'Aguardando sua decisão.'} ${o.n.excerpt}</div></div>`).join('')}</div>`;
+  const rev = parsedNotes.map((n,idx)=>({n,idx})).filter(o=>!o.n.duplicate&&!(o.n.dupProv&&!o.n.forcar)&&needsReview(o.n));
+  const issRevHtml = rev.length===0 ? '' : `<div class="card"><h2 class="warn">⚠ Conferir retenção de ISS (${rev.length})</h2>
+    <div class="sub">A leitura não confirmou a retenção. Escolha manualmente Retido ou Não retido; enquanto isso, o cálculo permanece bloqueado.</div>
+    ${rev.map(o=>`<div class="pending-row"><span style="min-width:140px">${o.n.file}</span><span class="excerpt">${esc(o.n.medicoName||'sem médico')} · ${fmt(o.n.valor)} · ${ISS_LABEL[o.n.iss.status]}</span>${issSelect(o.idx,o.n)}<div class="sub" style="width:100%;font-size:.72rem">${issEvid(o.n)}</div></div>`).join('')}
+  </div>`;
+  const wasOpen = document.getElementById('todasNotas')?.open;
+  const todasHtml = parsedNotes.length===0 ? '' : `<details class="card" id="todasNotas"${wasOpen?' open':''}>
+    <summary style="cursor:pointer">Ver e corrigir todas as notas (${parsedNotes.length})</summary>
+    <div style="margin-top:10px">
+    ${parsedNotes.map((n,idx)=>`<div class="pending-row">
+      <span style="min-width:140px">${n.file}</span>
+      <span class="excerpt">${fmt(n.valor)} · ${issResumo(n)}</span>
+      ${issSelect(idx,n)}
+      <input list="nomesConhecidos" placeholder="médico atual: ${esc(n.medicoName||'nenhum')}" style="max-width:180px"
+        onkeydown="if(event.key==='Enter'){assignMedico(${idx}, this.value); this.blur();}">
+      <div class="sub" style="width:100%;font-size:.72rem">${issEvid(n)}</div>
+    </div>`).join('')}
+    </div>
+  </details>`;
+
+  document.getElementById('results').innerHTML = modoHtml + empresaBanner + datalistHtml + duvHtml + dupProvHtml + issRevHtml + sugHtml + cards + pendHtml + dupHtml + todasHtml + (canCalculate && keys.length>0 ? `
+  <div class="totalbar">
+    <div>Médicos identificados<br><b>${keys.length}</b></div>
+    <div>Faturamento total<br><b>${fmt(grandRevenue)}</b></div>
+    <div>Receita com ISS retido<br><b>${fmt(grandRet)}</b></div>
+    <div>DAS total<br><b>${fmt(grandDas)}</b></div>
+  </div>` : '');
+}
+</script>
+</body></html>

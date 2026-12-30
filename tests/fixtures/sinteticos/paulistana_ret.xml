@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?><RetornoConsulta><NFe><ChaveNFe><InscricaoPrestador>123</InscricaoPrestador><NumeroNFe>77</NumeroNFe></ChaveNFe>
+<DataEmissaoNFe>2026-10-20T09:00:00</DataEmissaoNFe><CPFCNPJPrestador><CNPJ>11222333000181</CNPJ></CPFCNPJPrestador><RazaoSocialPrestador>CLINICA TESTE LTDA</RazaoSocialPrestador>
+<ValorServicos>4000.00</ValorServicos><ValorDeducoes>0.00</ValorDeducoes><ValorISS>80.00</ValorISS><AliquotaServicos>0.02</AliquotaServicos><ISSRetido>true</ISSRetido>
+<CPFCNPJTomador><CNPJ>45997418000153</CNPJ></CPFCNPJTomador><Discriminacao>Plantao medico prestado por Dr. Carlos Eduardo Lima</Discriminacao></NFe></RetornoConsulta>

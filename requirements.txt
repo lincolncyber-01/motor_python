@@ -1,0 +1,6 @@
+# Motor de reconhecimento (tudo local/offline após instalar)
+pdfplumber>=0.11      # texto de PDF e renderização de página para OCR
+pytesseract>=0.3.13   # ponte para o Tesseract (OCR) — opcional, só para PDF digitalizado
+Pillow>=10            # imagens (vem com o pdfplumber)
+lxml>=5               # opcional: tolera XML malformado
+# Sistema: Tesseract OCR (opcional)  ->  Windows: instalador UB-Mannheim | Linux: apt install tesseract-ocr tesseract-ocr-por

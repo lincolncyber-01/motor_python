@@ -1,0 +1,15 @@
+NOTA FISCAL DE SERVICOS ELETRONICA
+Numero da Nota: 301
+Data de Emissao: 21/10/2026
+PRESTADOR
+CNPJ: 11.222.333/0001-81
+Razao Social: CLINICA TESTE LTDA
+TOMADOR
+CNPJ: 45.997.418/0001-53
+Discriminacao do Servico: Consultas realizadas pela Dra. Marina Alves CRM 999
+Valor dos Servicos: R$ 1.500,00
+Base de Calculo: R$ 1.500,00
+Aliquota: 3,00%
+Valor do ISS: R$ 45,00
+ISS Retido: Nao
+Valor Liquido: R$ 1.500,00

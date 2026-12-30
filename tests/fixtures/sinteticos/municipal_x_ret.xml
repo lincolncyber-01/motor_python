@@ -1,0 +1,6 @@
+<?xml version="1.0"?><nota_servico><cabecalho><nr_documento>987</nr_documento><dt_emissao>20/10/2026</dt_emissao></cabecalho>
+<empresa_emitente><cnpj_emitente>11222333000181</cnpj_emitente><nome_emitente>CLINICA TESTE LTDA</nome_emitente></empresa_emitente>
+<cliente><documento_cliente>45997418000153</documento_cliente></cliente>
+<totais><total_dos_servicos>1.800,00</total_dos_servicos><desconto_incondicionado>0,00</desconto_incondicionado><base_de_calculo_iss>1.800,00</base_de_calculo_iss>
+<percentual_iss>3,00</percentual_iss><iss_apurado>54,00</iss_apurado><retencao_de_iss>S</retencao_de_iss><valor_iss_retido>54,00</valor_iss_retido><total_liquido>1.746,00</total_liquido></totais>
+<detalhamento_servico>Plantao medico realizado pelo Dr. Carlos Eduardo Lima</detalhamento_servico></nota_servico>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anonimizador de XML</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#f2f5f7;--card:#fff;--ink:#14202b;--mut:#5b6b78;--line:#d5dde3;--acc:#0b6e8a;--bad:#b3261e;--ok:#1b7a43;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222a;--ink:#e8eef2;--mut:#95a5b1;--line:#2b3943;--acc:#4fc3e0;--bad:#ff8a80;--ok:#6ee7a0;color-scheme:dark}}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);margin:0 auto;max-width:760px;padding:20px 16px 40px;line-height:1.45}
+h1{font-size:1.4rem;margin:8px 0 4px}h2{font-size:1rem;margin:0 0 8px}
+.lead,.sub{color:var(--mut);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:14px 0}
+button{background:var(--acc);color:var(--bg);border:0;border-radius:6px;padding:9px 16px;font-weight:600;font-size:.9rem;cursor:pointer;margin:8px 8px 0 0}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea{width:100%;min-height:150px;font:.82rem ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:.74rem;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body>
+<h1>Anonimizador de XML</h1>
+<div class="lead">Tudo acontece no seu navegador: os arquivos não são enviados para lugar nenhum. A internet só é usada para carregar a biblioteca de ZIP.</div>
+
+<div class="card">
+  <h2>1. Escolha os arquivos</h2>
+  <input type="file" id="inp" accept=".xml,.txt,.zip" multiple>
+  <div><button onclick="analisar()">Analisar arquivos</button></div>
+  <div id="msg1" class="sub"></div>
+</div>
+
+<div class="card" id="c2" hidden>
+  <h2>2. Nomes a substituir</h2>
+  <div class="sub">Um por linha, no formato <b>nome real =&gt; substituto</b>. Confira a lista, corrija o que estiver errado e acrescente o que faltar. CNPJ, CPF, e-mail, telefone, endereço e assinatura digital são tratados automaticamente.</div>
+  <textarea id="nomes" spellcheck="false"></textarea>
+  <div><button onclick="anonimizar()">Anonimizar</button></div>
+</div>
+
+<div class="card" id="c3" hidden>
+  <h2>3. Resultado</h2>
+  <div id="res"></div>
+  <div>
+    <button onclick="baixarZip()">Baixar ZIP anonimizado</button>
+    <button class="ghost" onclick="baixarDePara()">Baixar de-para (guarde só com você)</button>
+  </div>
+  <div class="sub" style="margin-top:10px">Prévia do primeiro arquivo:</div>
+  <pre id="prev"></pre>
+</div>
+
+<script>
+let files=[], outs=[], depara=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const TAGNOMES=['xNome','RazaoSocial','NomeFantasia','xFant'];
+const TRIG=/(?:\b(?:prestad|realizad|executad|atendid)[oa]s?\s+(?:por|pel[oa]s?)|\bm[eé]dic[oa]\s+(?:respons[aá]vel|executante)|\b(?:dra?|doutora?)\b\.?|\bs[oó]ci[oa]\b)\s+(?:(?:dra?|doutora?)\b\.?\s+)?([A-Za-zÀ-ÿ]{2,}(?:\s+(?:d[aeo]s?\s+)?[A-Za-zÀ-ÿ]{2,}){0,4})/gi;
+const FAKE=['Marina Alves','Rafael Moura','Clara Nunes','Paulo Reis','Sofia Lemos','Tiago Prado','Helena Duarte','Bruno Matos','Laura Pires','Igor Salles','Livia Costa','Caio Ramos'];
+const fake=i=>FAKE[i%12]+(i>=12?' Neto':'');
+const dvCnpj=b=>{ let s=0; for(let i=0;i<b.length;i++) s+=(b.charCodeAt(b.length-1-i)-48)*(2+i%8); const r=s%11; return r<2?0:11-r; };
+const fakeCnpj=n=>{ const b=String(n).padStart(8,'0')+'0001', d1=dvCnpj(b), d2=dvCnpj(b+d1); return b+d1+d2; };   // dígitos verificadores válidos
+const dvCpf=(b,p)=>{ let s=0; for(let i=0;i<b.length;i++) s+=Number(b[i])*(p-i); return (s*10)%11%10; };
+const fakeCpf=n=>{ const b=String(n).padStart(9,'0'), d1=dvCpf(b,10), d2=dvCpf(b+d1,11); return b+d1+d2; };
+const dec=buf=>{ let t=new TextDecoder('utf-8').decode(buf); if(t.includes('\uFFFD')) t=new TextDecoder('iso-8859-1').decode(buf); return t; };
+
+async function analisar(){
+  files=[]; const list=[...$('inp').files];
+  if(!list.length){ $('msg1').textContent='Escolha os arquivos primeiro.'; return; }
+  try{
+    for(const f of list){
+      if(/\.zip$/i.test(f.name)){ const z=await JSZip.loadAsync(f);
+        for(const e of Object.values(z.files)) if(!e.dir&&/\.(xml|txt)$/i.test(e.name)) files.push({name:e.name,text:dec(await e.async('uint8array'))}); }
+      else if(/\.(xml|txt)$/i.test(f.name)) files.push({name:f.name,text:dec(new Uint8Array(await f.arrayBuffer()))});
+    }
+  }catch(e){ $('msg1').textContent='Não foi possível ler os arquivos.'; return; }
+  const docs=[], emp=[], seen=new Set();
+  const add=(arr,n)=>{ n=n.trim(); const k=n.toUpperCase(); if(n.length>2&&!seen.has(k)){ seen.add(k); arr.push(n); } };
+  for(const f of files){
+    const plain=f.text.replace(/<!\[CDATA\[|\]\]>/g,'');
+    for(const t of TAGNOMES) for(const m of plain.matchAll(new RegExp('<(?:[\\w.-]+:)?'+t+'>([^<]+)<','gi'))) add(emp,m[1]);
+    const body=plain.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+    for(const m of body.matchAll(TRIG)) add(docs,m[1].split(/\s+(?:crm|cpf|cnpj|no|na|em|com|ref|referente|compet[eê]ncia)\b/i)[0].replace(/[.,;:]+$/,''));
+  }
+  $('nomes').value=[...docs.map((n,i)=>n+' => '+fake(i)),...emp.map((n,i)=>n+' => Empresa '+(i+1))].join('\n');
+  $('msg1').textContent=files.length+' arquivo(s) lido(s).';
+  $('c2').hidden=false; $('c3').hidden=true;
+}
+
+function anonimizar(){
+  const pairs=$('nomes').value.split('\n').map(l=>l.split('=>').map(x=>x.trim())).filter(p=>p.length===2&&p[0]&&p[1])
+    .sort((a,b)=>b[0].length-a[0].length);
+  const subs=new Set(pairs.map(p=>p[1]));
+  const maps={cnpj:new Map(),cpf:new Map(),mail:new Map(),nome:new Map()};
+  const cnpj=v=>{ const k=v.replace(/\D/g,''); if(!maps.cnpj.has(k)) maps.cnpj.set(k,fakeCnpj(maps.cnpj.size+1)); const d=maps.cnpj.get(k); return /\D/.test(v)?d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5'):d; };
+  const cpf=v=>{ const k=v.replace(/\D/g,''); if(!maps.cpf.has(k)) maps.cpf.set(k,fakeCpf(maps.cpf.size+1)); const d=maps.cpf.get(k); return /\D/.test(v)?d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4'):d; };
+  const mail=v=>{ if(!maps.mail.has(v)) maps.mail.set(v,'contato'+(maps.mail.size+1)+'@exemplo.com'); return maps.mail.get(v); };
+  const nome=v=>{ v=v.trim(); if(subs.has(v)) return v; if(!maps.nome.has(v)) maps.nome.set(v,'Nome '+(maps.nome.size+1)); return maps.nome.get(v); };
+  const T='(?:[\\w.-]+:)?';
+  outs=files.map((f,i)=>{
+    let t=f.text.replace(/(<\?xml[^>]*encoding=["'])[^"']+/i,'$1UTF-8');
+    t=t.replace(new RegExp('<'+T+'Signature[\\s>][\\s\\S]*?</'+T+'Signature\\s*>','gi'),'');
+    for(const [a,b] of pairs) t=t.replace(new RegExp(rx(a),'gi'),b);
+    t=t.replace(/<((?:[\w.-]+:)?(?:Endereco\w*|end|ender\w*))(\s[^>]*)?>([\s\S]*?)<\/\1\s*>/g,(m,tag,at,inner)=>'<'+tag+(at||'')+'>'+inner.replace(/>(\s*[^<\s][^<]*)</g,'>REMOVIDO<')+'</'+tag+'>');
+    t=t.replace(new RegExp('(<'+T+'(?:'+TAGNOMES.join('|')+')>)([^<]+)(<)','gi'),(m,a,v,c)=>a+nome(v)+c);
+    t=t.replace(new RegExp('(<'+T+'(?:Telefone|Fone|xFone|Ddd|Email|InscricaoMunicipal|InscricaoEstadual|IM|CodigoVerificacao|chNFSe|ChaveAcesso|CEP)>)[^<]+(<)','gi'),(m,a,c)=>a+'REMOVIDO'+c);
+    t=t.replace(new RegExp('(<'+T+'CPF>)([^<]+)(<)','gi'),(m,a,v,c)=>a+cpf(v)+c);
+    t=t.replace(new RegExp('(<'+T+'CNPJ>)([^<]+)(<)','gi'),(m,a,v,c)=>a+cnpj(v)+c);
+    t=t.replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g,cpf);
+    t=t.replace(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g,cnpj);
+    t=t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,m=>/@exemplo\.com$/.test(m)?m:mail(m));
+    t=t.replace(/\bCRM\s*(?:n[º°o]\.?\s*)?[\d.]+(?:\s*[\/-]\s*[A-Z]{2})?/gi,'CRM 000000/UF');
+    t=t.replace(/(AG[ÊE]NCIA\s*:?\s*)[\d.-]+/gi,'$10000').replace(/(CONTA(?:\s+(?:CORRENTE|POUPAN[ÇC]A))?\s*:?\s*)[\d.-]+/gi,'$100000-0').replace(/(PIX\s*:?\s*)[^<.;]*/gi,'$1REMOVIDO');
+    t=t.replace(/\b(Id|id)="[^"]*"/g,'$1="ANON"');
+    return {name:'nota_'+String(i+1).padStart(2,'0')+'.xml',orig:f.name,text:t};
+  });
+  depara=[...pairs.map(p=>p[0]+' => '+p[1]),...[...maps.nome].map(([a,b])=>a+' => '+b),
+    ...[...maps.cnpj].map(([a,b])=>'CNPJ '+a+' => '+b),...[...maps.cpf].map(([a,b])=>'CPF '+a+' => '+b),
+    ...[...maps.mail].map(([a,b])=>a+' => '+b),...outs.map(o=>o.orig+' => '+o.name)];
+  // verificação de sobras
+  const sobras=[];
+  outs.forEach(o=>{
+    const plain=o.text.replace(/<[^>]*>/g,' ');
+    const nums=(plain.match(/\b\d{11}\b|\b\d{14}\b/g)||[]).filter(x=>!/^0{0,8}\d{1,4}000100$|^\d{9}00$/.test(x));
+    const crm=(plain.match(/CRM\s*(?:n[º°o]\.?\s*)?[1-9]\d*/gi)||[]), banco=/(?:AG[ÊE]NCIA|CONTA(?:\s+CORRENTE)?)\s*:?\s*[1-9]\d/i.test(plain);
+    if(crm.length) sobras.push(o.name+': CRM ainda presente ('+crm[0]+')');
+    if(banco) sobras.push(o.name+': dados bancários ainda presentes');
+    const origNames=pairs.map(p=>p[0]).filter(n=>new RegExp(rx(n),'i').test(plain));
+    if(nums.length) sobras.push(o.name+': número(s) de 11 ou 14 dígitos ('+nums.slice(0,3).join(', ')+')');
+    if(origNames.length) sobras.push(o.name+': nome ainda presente ('+origNames.join(', ')+')');
+  });
+  $('res').innerHTML='<div class="ok">✓ '+outs.length+' arquivo(s) anonimizado(s): '+maps.cnpj.size+' CNPJ, '+maps.cpf.size+' CPF, '+maps.mail.size+' e-mail, '+(pairs.length+maps.nome.size)+' nome(s).</div>'
+   +(sobras.length?'<div class="bad" style="margin-top:6px">Confira antes de compartilhar:<br>'+sobras.map(esc).join('<br>')+'</div>':'<div class="sub" style="margin-top:6px">Nenhuma sobra encontrada nas verificações automáticas. Leia a prévia mesmo assim.</div>');
+  $('prev').textContent=outs[0]?outs[0].text.slice(0,4000):'';
+  $('c3').hidden=false;
+}
+function salvar(blob,nome){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); a.remove(); }
+async function baixarZip(){ const z=new JSZip(); outs.forEach(o=>z.file(o.name,o.text)); salvar(await z.generateAsync({type:'blob'}),'notas_anonimizadas.zip'); }
+function baixarDePara(){ salvar(new Blob([depara.join('\n')],{type:'text/plain;charset=utf-8'}),'de-para.txt'); }
+</script>
+</body></html>

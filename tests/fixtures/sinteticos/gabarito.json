@@ -1,0 +1,170 @@
+{
+ "abrasf_ret.xml": {
+  "valor": 2500.0,
+  "iss": "retido",
+  "numero": "1234",
+  "cnpj": "11222333000181",
+  "medico": "Ana Paula Souza"
+ },
+ "abrasf_nao.xml": {
+  "valor": 1800.0,
+  "iss": "nao_retido",
+  "numero": "1235",
+  "cnpj": "11222333000181",
+  "medico": "Ana Paula Souza"
+ },
+ "paulistana_ret.xml": {
+  "valor": 4000.0,
+  "iss": "retido",
+  "numero": "77",
+  "cnpj": "11222333000181",
+  "medico": "Carlos Eduardo Lima"
+ },
+ "paulistana_nao.xml": {
+  "valor": 950.5,
+  "iss": "nao_retido",
+  "numero": "78",
+  "cnpj": "11222333000181",
+  "medico": "Carlos Eduardo Lima"
+ },
+ "municipal_x_ret.xml": {
+  "valor": 1800.0,
+  "iss": "retido",
+  "numero": "987",
+  "cnpj": "11222333000181",
+  "medico": "Carlos Eduardo Lima"
+ },
+ "municipal_x_nao.xml": {
+  "valor": 12345.67,
+  "iss": "nao_retido",
+  "numero": "988",
+  "cnpj": "11222333000181",
+  "medico": "Carlos Eduardo Lima"
+ },
+ "cripto_00.xml": {
+  "valor": 1000.0,
+  "iss": "retido",
+  "numero": "5000",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_01.xml": {
+  "valor": 1137.5,
+  "iss": "nao_retido",
+  "numero": "5001",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_02.xml": {
+  "valor": 1275.0,
+  "iss": "nao_retido",
+  "numero": "5002",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_03.xml": {
+  "valor": 1412.5,
+  "iss": "retido",
+  "numero": "5003",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_04.xml": {
+  "valor": 1550.0,
+  "iss": "nao_retido",
+  "numero": "5004",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_05.xml": {
+  "valor": 1687.5,
+  "iss": "nao_retido",
+  "numero": "5005",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_06.xml": {
+  "valor": 1825.0,
+  "iss": "retido",
+  "numero": "5006",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_07.xml": {
+  "valor": 1962.5,
+  "iss": "nao_retido",
+  "numero": "5007",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_08.xml": {
+  "valor": 2100.0,
+  "iss": "nao_retido",
+  "numero": "5008",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_09.xml": {
+  "valor": 2237.5,
+  "iss": "retido",
+  "numero": "5009",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "cripto_variante.xml": {
+  "valor": 777.0,
+  "iss": "retido",
+  "numero": "5011",
+  "cnpj": "11222333000181",
+  "medico": null
+ },
+ "texto.txt": {
+  "valor": 1500.0,
+  "iss": "nao_retido",
+  "numero": "301",
+  "cnpj": "11222333000181",
+  "medico": "Marina Alves"
+ },
+ "pdf_a_ret.pdf": {
+  "valor": 2000.0,
+  "iss": "retido",
+  "numero": "4455",
+  "cnpj": "11222333000181",
+  "medico": "Marina Alves"
+ },
+ "pdf_a_nao.pdf": {
+  "valor": 3200.0,
+  "iss": "nao_retido",
+  "numero": "4456",
+  "cnpj": "11222333000181",
+  "medico": "Marina Alves"
+ },
+ "pdf_b_ret.pdf": {
+  "valor": 1000.0,
+  "iss": "retido",
+  "numero": "9001",
+  "cnpj": "11222333000181",
+  "medico": "Paulo Reis"
+ },
+ "pdf_b_nao.pdf": {
+  "valor": 8250.0,
+  "iss": "nao_retido",
+  "numero": "9002",
+  "cnpj": "11222333000181",
+  "medico": "Paulo Reis"
+ },
+ "pdf_scan_ret.pdf": {
+  "valor": 2000.0,
+  "iss": "retido",
+  "numero": "4455",
+  "cnpj": "11222333000181",
+  "medico": "Marina Alves"
+ },
+ "pdf_scan_nao.pdf": {
+  "valor": 3200.0,
+  "iss": "nao_retido",
+  "numero": "4456",
+  "cnpj": "11222333000181",
+  "medico": "Marina Alves"
+ }
+}

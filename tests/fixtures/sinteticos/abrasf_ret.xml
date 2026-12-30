@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<ns3:CompNfse xmlns:ns3="http://www.ginfes.com.br/tipos"><ns3:Nfse><ns3:InfNfse>
+<ns3:Numero>1234</ns3:Numero><ns3:DataEmissao>2026-10-15T10:00:00</ns3:DataEmissao>
+<ns3:Servico><ns3:Valores><ns3:ValorServicos>2500.00</ns3:ValorServicos><ns3:ValorDeducoes>0.00</ns3:ValorDeducoes>
+<ns3:ValorPis>0.00</ns3:ValorPis><ns3:ValorCofins>0.00</ns3:ValorCofins><ns3:ValorInss>0.00</ns3:ValorInss><ns3:ValorIr>0.00</ns3:ValorIr><ns3:ValorCsll>0.00</ns3:ValorCsll>
+<ns3:IssRetido>1</ns3:IssRetido><ns3:ValorIss>75.00</ns3:ValorIss><ns3:ValorIssRetido>75.00</ns3:ValorIssRetido>
+<ns3:BaseCalculo>2500.00</ns3:BaseCalculo><ns3:Aliquota>0.03</ns3:Aliquota><ns3:ValorLiquidoNfse>2425.00</ns3:ValorLiquidoNfse></ns3:Valores>
+<ns3:Discriminacao>Consultas medicas realizadas pela Dra. Ana Paula Souza CRM 1234</ns3:Discriminacao></ns3:Servico>
+<ns3:PrestadorServico><ns3:IdentificacaoPrestador><ns3:Cnpj>11222333000181</ns3:Cnpj></ns3:IdentificacaoPrestador><ns3:RazaoSocial>CLINICA TESTE LTDA</ns3:RazaoSocial></ns3:PrestadorServico>
+<ns3:TomadorServico><ns3:IdentificacaoTomador><ns3:CpfCnpj><ns3:Cnpj>45997418000153</ns3:Cnpj></ns3:CpfCnpj></ns3:IdentificacaoTomador><ns3:RazaoSocial>HOSPITAL EXEMPLO SA</ns3:RazaoSocial></ns3:TomadorServico>
+</ns3:InfNfse></ns3:Nfse></ns3:CompNfse>
