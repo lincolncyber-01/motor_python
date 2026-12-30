@@ -1,0 +1,97 @@
+name: Build DASMed.exe
+
+# Gera o executável do Windows na nuvem do GitHub (sem precisar do seu PC).
+# Rode manualmente em Actions -> "Build DASMed.exe" -> "Run workflow",
+# ou crie uma tag (ex.: v1) para também publicar o .exe em Releases.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Tesseract (OCR, usado pelos testes de PDF digitalizado)
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          $dir = "C:\Program Files\Tesseract-OCR"
+          if (-not (Test-Path "$dir\tesseract.exe")) {
+            $exe = Get-ChildItem "C:\Program Files*" -Recurse -Filter tesseract.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { throw "tesseract.exe não encontrado após a instalação" }
+            $dir = $exe.DirectoryName
+          }
+          # Torna o Tesseract visível nos passos seguintes (os testes de PDF digitalizado dependem dele)
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          Add-Content -Path $env:GITHUB_ENV -Value "TESSERACT_DIR=$dir"
+          & "$dir\tesseract.exe" --version
+          & "$dir\tesseract.exe" --list-langs
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Testes (XML/TXT; PDF/OCR seguem opcionais)
+        env:
+          PYTHONUTF8: "1"
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Preparar o Tesseract para embutir no .exe (quem usar o .exe não precisa instalar nada)
+        shell: pwsh
+        run: |
+          $src = $env:TESSERACT_DIR
+          New-Item -ItemType Directory -Force -Path tesseract_bundle | Out-Null
+          Copy-Item -Path "$src\*" -Destination tesseract_bundle -Recurse -Force -Exclude "unins*"
+          $dados = "tesseract_bundle\tessdata"
+          New-Item -ItemType Directory -Force -Path $dados | Out-Null
+          # idioma português (modelo rápido): melhora a leitura de acentos nos rótulos do extrato PGDAS-D
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "$dados\por.traineddata"
+          Get-ChildItem $dados -Filter *.traineddata | Select-Object Name, Length
+          "{0:N0} MB embutidos" -f ((Get-ChildItem tesseract_bundle -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: Gerar DASMed.exe
+        run: pyinstaller --onefile --name DASMed --add-data "ui;ui" --add-data "tesseract_bundle;tesseract" --noconfirm app.py
+
+      - name: Verificar o .exe (sobe o servidor e testa o OCR embutido)
+        shell: pwsh
+        run: |
+          python -c "from PIL import Image, ImageDraw, ImageFont; im = Image.new('RGB', (900, 140), 'white'); ImageDraw.Draw(im).text((30, 40), '3,233395975', fill='black', font=ImageFont.load_default(size=48)); im.save('ocr_teste.png')"
+          $env:DASMED_PORTA = "8799"
+          $p = Start-Process -FilePath ".\dist\DASMed.exe" -PassThru -WindowStyle Hidden
+          $status = $null
+          for ($i = 0; $i -lt 60 -and -not $status; $i++) {
+            Start-Sleep -Seconds 2
+            try { $status = Invoke-RestMethod -Uri "http://127.0.0.1:8799/api/status" -TimeoutSec 3 } catch { }
+          }
+          if (-not $status) { Stop-Process -Id $p.Id -Force; throw "O DASMed.exe não respondeu em 2 minutos" }
+          Write-Host "Tesseract em uso: $($status.ocr)"
+          if ($status.ocr -notlike "*_MEI*") { Stop-Process -Id $p.Id -Force; throw "O .exe não está usando o Tesseract embutido: $($status.ocr)" }
+          $r = Invoke-RestMethod -Uri "http://127.0.0.1:8799/api/ocr?psm=11" -Method Post -InFile ocr_teste.png -ContentType "image/png"
+          Write-Host ("Palavras lidas: " + (($r.words | ForEach-Object { $_.text }) -join " ") + " | idioma: " + $r.lang)
+          Stop-Process -Id $p.Id -Force
+          $lido = (($r.words | ForEach-Object { $_.text }) -join "")
+          $digitos = $lido -replace '[^0-9]', ''
+          if ($digitos -ne "3233395975") { throw "OCR embutido não leu os dígitos esperados (lido: $lido)" }
+          if ($r.lang -ne "por") { throw "O idioma português não foi encontrado no pacote embutido (usou: $($r.lang))" }
+
+      - name: Publicar o .exe como artefato do build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DASMed-exe
+          path: dist/DASMed.exe
+          retention-days: 30
+
+      - name: Anexar o .exe à Release (quando a execução partiu de uma tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/DASMed.exe
+```[cite: 8]
